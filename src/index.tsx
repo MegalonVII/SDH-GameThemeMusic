@@ -5,7 +5,7 @@ import { GiMusicalNotes } from 'react-icons/gi'
 
 import Settings from './components/settings'
 import patchLibraryApp from './lib/patchLibraryApp'
-import patchContextMenu, { LibraryContextMenu } from './lib/patchContextMenu'
+import patchContextMenu from './lib/patchContextMenu'
 import ChangeTheme from './components/changeTheme'
 import {
   AudioLoaderCompatState,
@@ -34,9 +34,7 @@ export default definePlugin(() => {
 
   let patchedMenu: { unpatch: () => void } | null = null
   try {
-    if (LibraryContextMenu) {
-      patchedMenu = patchContextMenu(LibraryContextMenu)
-    }
+    patchedMenu = patchContextMenu()
   } catch (e) {
     console.warn('[GameThemeMusic] Failed to patch context menu:', e)
   }

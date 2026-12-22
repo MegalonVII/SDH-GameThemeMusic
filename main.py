@@ -259,7 +259,6 @@ class Plugin:
             "--no-playlist",
             "--no-warnings",
             "--quiet",
-            "--extractor-args", "youtube:player-client=android,web",
             stdout=asyncio.subprocess.PIPE,
             env={**os.environ, 'LD_LIBRARY_PATH': '/usr/lib:/lib'},
         )
@@ -295,7 +294,6 @@ class Plugin:
                 "--no-playlist",
                 "--no-warnings",
                 "--quiet",
-                "--extractor-args", "youtube:player-client=android,web",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env={**os.environ, "LD_LIBRARY_PATH": "/usr/lib:/usr/lib64:/lib:/lib64"},
@@ -313,7 +311,6 @@ class Plugin:
                 "--no-playlist",
                 "--no-warnings",
                 "--quiet",
-                "--extractor-args", "youtube:player-client=android,web",
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 env={**os.environ, "LD_LIBRARY_PATH": "/usr/lib:/usr/lib64:/lib:/lib64"},

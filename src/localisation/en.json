@@ -82,7 +82,7 @@
     "updateAvailableLabel": "Plugin update available",
     "updateAvailableDescription": "Installed version {current}. Latest release is {latest}.",
     "updateAvailableToastTitle": "Game Theme Music update available",
-    "updateAvailableToastBody": "Version {version} is available. Open the plugin menu to update.",
+    "updateAvailableToastBody": "Version {version} is available.",
     "updateToVersion": "Update to {version}",
     "downloadingUpdate": "Downloading update...",
     "updatePromptPendingMessage": "Update downloaded. Confirm the update in Decky's prompt.",

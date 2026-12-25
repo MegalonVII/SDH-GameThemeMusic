@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 import zipfile
@@ -143,12 +144,11 @@ def test_validate_plugin_zip_rejects_path_traversal(tmp_path):
         validate_plugin_zip(archive, "1.8.3", PLUGIN_NAME)
 
 
-def test_updater_reports_available_update_and_persists_state(tmp_path):
+def test_updater_reports_available_update(tmp_path):
     updater = make_updater(tmp_path, current_version="1.8.2")
     updater.release = get_plugin_release_info(make_release("1.8.3"))
     updater.checked_at = 1000.0
     updater.attempted_at = 1000.0
-    updater._save_state()
 
     status = updater.status()
     assert status["current_version"] == "1.8.2"
@@ -156,12 +156,22 @@ def test_updater_reports_available_update_and_persists_state(tmp_path):
     assert status["update_available"] is True
     assert status["error"] == ""
 
+
+def test_updater_starts_with_fresh_check_schedule_on_load(tmp_path):
+    first = make_updater(tmp_path, current_version="1.8.2")
+    first.release = get_plugin_release_info(make_release("1.8.3"))
+    first.checked_at = 1000.0
+    first.attempted_at = 1000.0
+
     reloaded = PluginUpdater(
         str(tmp_path / "settings"), str(tmp_path / "plugin"), None
     )
-    assert reloaded.status()["latest_version"] == "1.8.3"
-    assert reloaded.status()["update_available"] is True
-    assert reloaded.checked_at == 1000.0
+    status = reloaded.status()
+    assert status["latest_version"] is None
+    assert status["update_available"] is False
+    assert status["checked_at"] == 0
+    assert status["attempted_at"] == 0
+    assert reloaded.due() is True
 
 
 def test_updater_marks_current_version_as_up_to_date(tmp_path):
@@ -184,6 +194,33 @@ def test_updater_due_respects_check_and_retry_intervals(tmp_path):
     updater.attempted_at = base
     assert updater.due(base + PLUGIN_UPDATE_RETRY_INTERVAL - 1) is False
     assert updater.due(base + PLUGIN_UPDATE_RETRY_INTERVAL + 1) is True
+
+
+@pytest.mark.asyncio
+async def test_concurrent_check_waits_for_running_request(tmp_path):
+    updater = make_updater(tmp_path)
+    started = asyncio.Event()
+    release_feed = asyncio.Event()
+    calls = []
+
+    async def fake_fetch_releases():
+        calls.append(1)
+        started.set()
+        await release_feed.wait()
+        return [make_release("1.8.3")]
+
+    updater._fetch_releases = fake_fetch_releases
+
+    first = asyncio.create_task(updater.check())
+    await started.wait()
+    second = asyncio.create_task(updater.check())
+    await asyncio.sleep(0)
+    release_feed.set()
+    first_status, second_status = await asyncio.gather(first, second)
+
+    assert calls == [1]
+    assert first_status["latest_version"] == "1.8.3"
+    assert second_status["latest_version"] == "1.8.3"
 
 
 @pytest.mark.asyncio

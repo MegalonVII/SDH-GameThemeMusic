@@ -70,7 +70,6 @@ PLUGIN_UPDATE_MAX_MEMBERS = 1000
 _SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
 _STABLE_SEMVER_RE = re.compile(r"^v?\d+\.\d+\.\d+$")
 _SHA256_DIGEST_RE = re.compile(r"sha256:[0-9a-fA-F]{64}")
-_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def parse_plugin_version(value: str):
@@ -215,7 +214,6 @@ class PluginUpdater:
         self.settings_dir = Path(settings_dir)
         self.plugin_dir = Path(plugin_dir)
         self.ssl_context = ssl_context
-        self.state_path = self.settings_dir / "plugin-updates.json"
         self.stage_dir = self.settings_dir / "plugin-updates"
         self.plugin_name = "Game Theme Music"
         self.current_version = "0.0.0"
@@ -245,73 +243,6 @@ class PluginUpdater:
         self.pending_release: dict | None = None
         self._check_lock = asyncio.Lock()
         self._prepare_lock = asyncio.Lock()
-        self._load_state()
-
-    def _load_state(self):
-        try:
-            state = json.loads(self.state_path.read_text())
-        except (OSError, ValueError):
-            return
-        if not isinstance(state, dict):
-            return
-        if type(state.get("auto_check")) is bool:
-            self.auto_check = state["auto_check"]
-        checked_at = state.get("checked_at")
-        attempted_at = state.get("attempted_at")
-        if isinstance(checked_at, (int, float)) and checked_at >= 0:
-            self.checked_at = float(checked_at)
-        if isinstance(attempted_at, (int, float)) and attempted_at >= 0:
-            self.attempted_at = float(attempted_at)
-        release = state.get("release")
-        if not isinstance(release, dict):
-            return
-        try:
-            version = release.get("version")
-            tag = release.get("tag")
-            page = release.get("page")
-            url = release.get("url")
-            sha256 = release.get("sha256")
-            size = release.get("size")
-            if (
-                isinstance(version, str)
-                and _STABLE_SEMVER_RE.fullmatch(version)
-                and isinstance(tag, str)
-                and _STABLE_SEMVER_RE.fullmatch(tag)
-                and isinstance(page, str)
-                and page == f"{PLUGIN_RELEASES_PAGE}/tag/{tag}"
-                and isinstance(url, str)
-                and url
-                == f"https://github.com/{PLUGIN_REPO}/releases/download/{tag}/{PLUGIN_RELEASE_ZIP_NAME}"
-                and isinstance(sha256, str)
-                and _SHA256_RE.fullmatch(sha256)
-                and type(size) is int
-                and 0 < size <= PLUGIN_UPDATE_MAX_ARCHIVE
-            ):
-                self.release = {
-                    "version": version.removeprefix("v"),
-                    "tag": tag,
-                    "page": page,
-                    "url": url,
-                    "sha256": sha256,
-                    "size": size,
-                }
-        except (TypeError, ValueError):
-            pass
-
-    def _save_state(self):
-        state = {
-            "auto_check": self.auto_check,
-            "checked_at": self.checked_at,
-            "attempted_at": self.attempted_at,
-            "release": self.release,
-        }
-        try:
-            self.settings_dir.mkdir(parents=True, exist_ok=True)
-            temporary = self.settings_dir / f".plugin-updates-{uuid.uuid4().hex}.tmp"
-            temporary.write_text(json.dumps(state))
-            os.replace(temporary, self.state_path)
-        except OSError as exc:
-            logger.warning(f"Could not save plugin update state: {exc}")
 
     def status(self):
         latest = self.release["version"] if self.release else None
@@ -369,8 +300,6 @@ class PluginUpdater:
                 raise ValueError("Invalid plugin release feed") from exc
 
     async def check(self, force: bool = False):
-        if not force and not self.due():
-            return self.status()
         async with self._check_lock:
             if not force and not self.due():
                 return self.status()
@@ -396,7 +325,6 @@ class PluginUpdater:
             except Exception as exc:
                 self.error = f"Plugin update check failed: {exc}"
                 logger.warning(self.error)
-            self._save_state()
             return self.status()
 
     @staticmethod

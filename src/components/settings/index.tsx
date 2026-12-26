@@ -11,17 +11,11 @@ import {
   ShowModalResult,
   SliderField
 } from '@decky/ui'
-import { useState } from 'react'
-import { SiCrowdin, SiDiscord, SiGithub, SiKofi } from "react-icons/si";
+import { useState, useEffect } from 'react'
+import { SiCrowdin, SiDiscord, SiGithub, SiKofi } from 'react-icons/si'
 import { useSettings } from '../../hooks/useSettings'
 import useTranslations from '../../hooks/useTranslations'
-import {
-  FaDownload,
-  FaUndo,
-  FaSave,
-  FaVolumeUp,
-  FaSync,
-} from 'react-icons/fa'
+import { FaDownload, FaUndo, FaSave, FaVolumeUp, FaSync } from 'react-icons/fa'
 import {
   clearCache,
   clearDownloads,
@@ -32,16 +26,68 @@ import {
 } from '../../cache/musicCache'
 import { toaster, call } from '@decky/api'
 import { getResolverForMediaId } from '../../actions/audio'
+import {
+  cancelPreparedPluginUpdate,
+  getPluginUpdateSnapshot,
+  refreshPluginUpdateStatus,
+  startPluginUpdate,
+  subscribePluginUpdates
+} from '../../lib/pluginUpdater'
 import PanelSocialButton from './socialButton'
 
 export default function Index() {
-  const {
-    settings,
-    setVolume,
-  } = useSettings()
+  const { settings, setVolume } = useSettings()
 
   const t = useTranslations()
   const [isUpdatingYtDlp, setIsUpdatingYtDlp] = useState(false)
+  const [updateSnapshot, setUpdateSnapshot] = useState(
+    getPluginUpdateSnapshot()
+  )
+  const [isCheckingUpdates, setIsCheckingUpdates] = useState(false)
+
+  useEffect(() => {
+    const sync = () => setUpdateSnapshot(getPluginUpdateSnapshot())
+    sync()
+    const unsubscribe = subscribePluginUpdates(sync)
+    void refreshPluginUpdateStatus(false)
+    return unsubscribe
+  }, [])
+
+  const checkForPluginUpdates = async () => {
+    setIsCheckingUpdates(true)
+    try {
+      const next = await refreshPluginUpdateStatus(true)
+      if (next?.error) {
+        toaster.toast({
+          title: t('updateCheckFailedTitle'),
+          body: next.error,
+          icon: <FaSync />,
+          duration: 5000
+        })
+      }
+    } finally {
+      setIsCheckingUpdates(false)
+    }
+  }
+
+  const handlePluginUpdate = async () => {
+    try {
+      await startPluginUpdate()
+    } catch (error) {
+      toaster.toast({
+        title: t('updatePluginFailedTitle'),
+        body: error instanceof Error ? error.message : String(error),
+        icon: <FaSync />,
+        duration: 5000
+      })
+    }
+  }
+
+  const updateStatus = updateSnapshot.status
+  const updatePhase = updateSnapshot.phase
+  const updateMessage = updateSnapshot.message
+  const updateBusy =
+    updatePhase === 'downloading' || updatePhase === 'installing'
 
   const confirmClearCache = () => {
     showModal(
@@ -185,6 +231,78 @@ export default function Index() {
 
   return (
     <div>
+      <PanelSection title={t('updates')}>
+        {updateStatus?.update_available && updateStatus.latest_version ? (
+          <>
+            <PanelSectionRow>
+              <ButtonItem
+                label={t('updateAvailableLabel')}
+                description={
+                  updateMessage ||
+                  t('updateAvailableDescription', {
+                    current: updateStatus.current_version,
+                    latest: updateStatus.latest_version
+                  })
+                }
+                layout="below"
+                disabled={updateBusy}
+                onClick={() => void handlePluginUpdate()}
+              >
+                {updatePhase === 'downloading'
+                  ? t('downloadingUpdate')
+                  : updatePhase === 'installing'
+                    ? t('updating')
+                    : t('updateToVersion', {
+                        version: updateStatus.latest_version
+                      })}
+              </ButtonItem>
+            </PanelSectionRow>
+            {(updateStatus.pending || updatePhase === 'awaiting') &&
+              !updateBusy && (
+                <PanelSectionRow>
+                  <ButtonItem
+                    label={t('cancelDownloadedUpdate')}
+                    description={t('cancelDownloadedUpdateDescription')}
+                    bottomSeparator="none"
+                    layout="below"
+                    onClick={() => void cancelPreparedPluginUpdate()}
+                  >
+                    {t('cancel')}
+                  </ButtonItem>
+                </PanelSectionRow>
+              )}
+          </>
+        ) : (
+          <PanelSectionRow>
+            <ButtonItem
+              label={t('pluginUpToDateLabel')}
+              description={
+                updateMessage ||
+                (updateStatus
+                  ? t('pluginUpToDateDescription', {
+                      version: updateStatus.current_version
+                    })
+                  : t('checkingForUpdates'))
+              }
+              bottomSeparator="none"
+              layout="below"
+              disabled={isCheckingUpdates}
+              onClick={() => void checkForPluginUpdates()}
+            >
+              {isCheckingUpdates
+                ? t('checkingForUpdates')
+                : t('checkForUpdates')}
+            </ButtonItem>
+          </PanelSectionRow>
+        )}
+        {updateStatus?.error && !updateStatus.update_available && (
+          <PanelSectionRow>
+            <div style={{ color: '#f3c47a', fontSize: '12px' }}>
+              {updateStatus.error}
+            </div>
+          </PanelSectionRow>
+        )}
+      </PanelSection>
       <PanelSection title={t('settings')}>
         <PanelSectionRow>
           <SliderField
@@ -210,9 +328,10 @@ export default function Index() {
             onClick={async () => {
               setIsUpdatingYtDlp(true)
               try {
-                const result = await call<[], { success: boolean; message: string }>(
-                  'update_yt_dlp'
-                )
+                const result = await call<
+                  [],
+                  { success: boolean; message: string }
+                >('update_yt_dlp')
                 if (result.success) {
                   toaster.toast({
                     title: t('updateYtDlpSuccess'),
@@ -321,10 +440,30 @@ export default function Index() {
         </PanelSectionRow>
       </PanelSection>
       <PanelSection title={t('extras')}>
-        <PanelSocialButton icon={<SiKofi fill="#FF5E5B" />} url="https://ko-fi.com/MegalonVII">Ko-fi</PanelSocialButton>
-        <PanelSocialButton icon={<SiDiscord fill="#5865F2" />} url="https://deckbrew.xyz/discord">Discord</PanelSocialButton>
-        <PanelSocialButton icon={<SiGithub fill="#f5f5f5" />} url="https://github.com/MegalonVII/SDH-GameThemeMusic/">Github</PanelSocialButton>
-        <PanelSocialButton icon={<SiCrowdin fill="#FFFFFF" />} url="https://crowdin.com/project/sdh-gamethememusic">{t('helpTranslate')}</PanelSocialButton>
+        <PanelSocialButton
+          icon={<SiKofi fill="#FF5E5B" />}
+          url="https://ko-fi.com/MegalonVII"
+        >
+          Ko-fi
+        </PanelSocialButton>
+        <PanelSocialButton
+          icon={<SiDiscord fill="#5865F2" />}
+          url="https://deckbrew.xyz/discord"
+        >
+          Discord
+        </PanelSocialButton>
+        <PanelSocialButton
+          icon={<SiGithub fill="#f5f5f5" />}
+          url="https://github.com/MegalonVII/SDH-GameThemeMusic/"
+        >
+          Github
+        </PanelSocialButton>
+        <PanelSocialButton
+          icon={<SiCrowdin fill="#FFFFFF" />}
+          url="https://crowdin.com/project/sdh-gamethememusic"
+        >
+          {t('helpTranslate')}
+        </PanelSocialButton>
       </PanelSection>
     </div>
   )

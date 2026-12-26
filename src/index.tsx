@@ -8,6 +8,10 @@ import patchLibraryApp from './lib/patchLibraryApp'
 import patchContextMenu from './lib/patchContextMenu'
 import ChangeTheme from './components/changeTheme'
 import {
+  initializePluginUpdater,
+  disposePluginUpdater
+} from './lib/pluginUpdater'
+import {
   AudioLoaderCompatState,
   AudioLoaderCompatStateContextProvider
 } from './state/AudioLoaderCompatState'
@@ -15,6 +19,7 @@ import {
 import { name } from '@decky/manifest'
 
 export default definePlugin(() => {
+  initializePluginUpdater()
   const state: AudioLoaderCompatState = new AudioLoaderCompatState()
   const libraryPatch = patchLibraryApp(state)
 
@@ -66,6 +71,7 @@ export default definePlugin(() => {
       routerHook.removePatch('/library/app/:appid', libraryPatch)
       routerHook.removeRoute('/gamethememusic/:appid')
       patchedMenu?.unpatch()
+      disposePluginUpdater()
     }
   }
 })

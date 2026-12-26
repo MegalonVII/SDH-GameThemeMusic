@@ -87,9 +87,7 @@ export default function Index() {
   const updatePhase = updateSnapshot.phase
   const updateMessage = updateSnapshot.message
   const updateBusy =
-    updatePhase === 'downloading' ||
-    updatePhase === 'installing' ||
-    updatePhase === 'verifying'
+    updatePhase === 'downloading' || updatePhase === 'installing'
 
   const confirmClearCache = () => {
     showModal(

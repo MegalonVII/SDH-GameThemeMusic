@@ -1,5 +1,4 @@
 import { call, toaster } from '@decky/api'
-import { ConfirmModal, showModal } from '@decky/ui'
 import { FaSync } from 'react-icons/fa'
 import { translate } from '../hooks/useTranslations'
 
@@ -29,8 +28,6 @@ export type PluginUpdatePhase =
   | 'downloading'
   | 'awaiting'
   | 'installing'
-  | 'verifying'
-  | 'restart-required'
   | 'failed'
 
 export type PluginUpdateSnapshot = {
@@ -41,7 +38,6 @@ export type PluginUpdateSnapshot = {
 
 type PendingUpdateMarker = {
   version: string
-  started: boolean
   at: number
 }
 
@@ -54,7 +50,6 @@ type LoaderEventHandlers = {
     installType: number
   ) => void
   'loader/plugin_download_start': (name: string) => void
-  'loader/plugin_download_finish': (name: string) => void
 }
 
 type DeckyBackendLike = {
@@ -73,7 +68,6 @@ type DeckyWindow = Window & { DeckyBackend?: DeckyBackendLike }
 
 const PENDING_UPDATE_KEY = 'gtmm-pending-plugin-update'
 const POLL_INTERVAL_MS = 60000
-const VERIFY_DELAY_MS = 3000
 const INSTALL_TIMEOUT_MS = 120000
 
 let status: PluginUpdateStatus | null = null
@@ -102,10 +96,6 @@ function getDeckyBackend(): DeckyBackendLike | null {
   return null
 }
 
-export function isDeckyInstallerAvailable(): boolean {
-  return getDeckyBackend() !== null
-}
-
 function parseVersionParts(
   value: string
 ): { numbers: number[]; prerelease: string | null } | null {
@@ -119,7 +109,7 @@ function parseVersionParts(
   }
 }
 
-export function comparePluginVersions(a: string, b: string): number {
+function comparePluginVersions(a: string, b: string): number {
   const left = parseVersionParts(a)
   const right = parseVersionParts(b)
   if (!left || !right) return 0
@@ -139,14 +129,9 @@ function readPendingUpdateMarker(): PendingUpdateMarker | null {
     const raw = window.localStorage.getItem(PENDING_UPDATE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<PendingUpdateMarker>
-    if (
-      typeof parsed.version === 'string' &&
-      typeof parsed.started === 'boolean' &&
-      typeof parsed.at === 'number'
-    ) {
+    if (typeof parsed.version === 'string' && typeof parsed.at === 'number') {
       return {
         version: parsed.version,
-        started: parsed.started,
         at: parsed.at
       }
     }
@@ -278,38 +263,6 @@ function matchesInstall(name: string, version?: string) {
   return true
 }
 
-function showRestartRequiredWarning(targetVersion: string) {
-  const title = translate('updateRestartRequiredTitle')
-  const description = translate('updateRestartRequiredMessage', {
-    version: targetVersion
-  })
-  toaster.toast({
-    title,
-    body: description,
-    icon: <FaSync />,
-    duration: 10000
-  })
-  showModal(
-    <ConfirmModal
-      strTitle={title}
-      strDescription={description}
-      strOKButtonText={translate('close')}
-      onOK={() => {}}
-    />
-  )
-}
-
-function handleRestartRequired(targetVersion: string) {
-  installTarget = null
-  pendingRequestId = null
-  clearPendingUpdateMarker()
-  setPhase(
-    'restart-required',
-    translate('updateRestartRequiredMessage', { version: targetVersion })
-  )
-  showRestartRequiredWarning(targetVersion)
-}
-
 function onInstallPrompt(name: string, version: string, requestId: string) {
   if (!matchesInstall(name, version)) return
   pendingRequestId = requestId
@@ -321,7 +274,6 @@ function onDownloadStart(name: string) {
   if (installTarget) {
     writePendingUpdateMarker({
       version: installTarget.version,
-      started: true,
       at: Date.now()
     })
   }
@@ -332,47 +284,16 @@ function onDownloadStart(name: string) {
   setPhase('installing', translate('updateInstallingMessage'))
 }
 
-function onDownloadFinish(name: string) {
-  if (!matchesInstall(name)) return
-  clearInstallTimer()
-  setPhase('verifying', translate('updateVerifyingMessage'))
-  installTimer = window.setTimeout(() => {
-    void verifyInstallOutcome()
-  }, VERIFY_DELAY_MS)
-}
-
-async function verifyInstallOutcome() {
-  if (disposed) return
-  const target = installTarget
-  const next = await fetchPlainStatus()
-  if (!next || !target) return
-  if (comparePluginVersions(next.current_version, target.version) >= 0) {
-    // The new backend is active, but this old frontend bundle is still mounted.
-    handleRestartRequired(target.version)
-  } else {
-    installTarget = null
-    pendingRequestId = null
-    clearPendingUpdateMarker()
-    setPhase(
-      'failed',
-      translate('updateInstallNotAppliedMessage', {
-        version: target.version,
-        current: next.current_version
-      })
-    )
-  }
-}
-
 async function verifyInstalledUpdate() {
   const marker = readPendingUpdateMarker()
   if (!marker) return
   const next = await fetchPlainStatus()
   if (!next) return
+  clearPendingUpdateMarker()
+  installTarget = null
+  pendingRequestId = null
+  clearInstallTimer()
   if (comparePluginVersions(next.current_version, marker.version) >= 0) {
-    clearPendingUpdateMarker()
-    installTarget = null
-    pendingRequestId = null
-    clearInstallTimer()
     setPhase('idle', '')
     toaster.toast({
       title: translate('updateInstalledToastTitle'),
@@ -380,10 +301,14 @@ async function verifyInstalledUpdate() {
       icon: <FaSync />,
       duration: 5000
     })
-  } else if (marker.started) {
-    handleRestartRequired(marker.version)
   } else {
-    clearPendingUpdateMarker()
+    setPhase(
+      'failed',
+      translate('updateInstallNotAppliedMessage', {
+        version: marker.version,
+        current: next.current_version
+      })
+    )
   }
 }
 
@@ -392,11 +317,7 @@ export async function startPluginUpdate(): Promise<void> {
   if (!backend) {
     throw new Error(translate('updateInstallerUnavailable'))
   }
-  if (
-    phase === 'downloading' ||
-    phase === 'installing' ||
-    phase === 'verifying'
-  ) {
+  if (phase === 'downloading' || phase === 'installing') {
     throw new Error(translate('updateAlreadyInProgress'))
   }
   if (pendingRequestId) {
@@ -414,11 +335,6 @@ export async function startPluginUpdate(): Promise<void> {
       'prepare_plugin_update'
     )
     installTarget = prepared
-    writePendingUpdateMarker({
-      version: prepared.version,
-      started: false,
-      at: Date.now()
-    })
     setPhase('awaiting', translate('updatePromptPendingMessage'))
     await backend.call(
       'utilities/install_plugin',
@@ -429,7 +345,6 @@ export async function startPluginUpdate(): Promise<void> {
       prepared.install_type
     )
     if (!pendingRequestId) {
-      clearPendingUpdateMarker()
       throw new Error(translate('updatePromptNotOpened'))
     }
   } catch (error) {
@@ -475,7 +390,6 @@ export function initializePluginUpdater() {
       onInstallPrompt
     )
     backend.addEventListener('loader/plugin_download_start', onDownloadStart)
-    backend.addEventListener('loader/plugin_download_finish', onDownloadFinish)
   }
   void verifyInstalledUpdate()
   void pollStatus(true)
@@ -501,10 +415,6 @@ export function disposePluginUpdater() {
       onInstallPrompt
     )
     backend.removeEventListener('loader/plugin_download_start', onDownloadStart)
-    backend.removeEventListener(
-      'loader/plugin_download_finish',
-      onDownloadFinish
-    )
   }
   listeners.clear()
 }

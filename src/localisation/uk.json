@@ -55,6 +55,10 @@
     "restoreSuccessful": "Відновлення успішне",
     "restoreSuccessfulDetails": "Перевизначення були відновлені з резервної копії.",
     "search": "Пошук",
+    "searchBlocked": "KHInsider заблокував пошук. Спробуйте пізніше або перемкніться на YouTube.",
+    "searchRateLimited": "Забагато запитів до KHInsider. Зачекайте хвилину й спробуйте ще раз.",
+    "searchTimedOut": "KHInsider відповідав занадто довго.",
+    "searchFailed": "Не вдалося знайти музику. Перевірте підключення й спробуйте ще раз.",
     "select": "Обрати",
     "selected": "Обрано",
     "settings": "Налаштування",
@@ -64,6 +68,12 @@
     "supportLabel": "Підтримка",
     "useYtDlp": "Використовувати yt-dlp",
     "useYtDlpDescription": "Доступ до YouTube безпосередньо без Invidious",
+    "updateYtDlp": "Оновити yt-dlp",
+    "updateYtDlpLabel": "Оновити бінарний файл yt-dlp",
+    "updateYtDlpDescription": "Завантажити та встановити останню версію yt-dlp",
+    "updateYtDlpSuccess": "Оновлення успішне",
+    "updateYtDlpFailed": "Не вдалося оновити",
+    "updating": "Оновлення...",
     "updates": "Оновлення",
     "checkForUpdates": "Перевірити наявність оновлень",
     "checkingForUpdates": "Перевірка...",
@@ -88,5 +98,7 @@
     "updateCheckFailedTitle": "Не вдалося перевірити оновлення",
     "cancelDownloadedUpdate": "Відхилити завантажене оновлення",
     "volume": "Гучність Музики",
-    "volumeDescription": "Регулювання гучності музики"
+    "volumeDescription": "Регулювання гучності музики",
+    "musicProvider": "Джерело музики",
+    "musicProviderDescription": "Де шукати музику (YouTube або KHInsider)"
 }
